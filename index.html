@@ -285,7 +285,7 @@ function renderWeather() {
   s += "</tr><tr>";
   for (i = 0; i < d.time.length && i < 4; i++) {
     var pp = d.precipitation_probability_max ? d.precipitation_probability_max[i] : null;
-    s += '<td class="mn">' + (pp === null || pp === undefined ? "" : "\u2602 " + pp + "%") + "</td>";
+    s += '<td class="mn" style="font-size:0.85em">' + (pp === null || pp === undefined ? "" : "opady " + pp + "%") + "</td>";
   }
   el.innerHTML = s + "</tr></table>";
   status();
