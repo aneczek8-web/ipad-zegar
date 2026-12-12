@@ -26,6 +26,8 @@ html, body { margin: 0; padding: 0; background: #000; color: #eee; height: 100%;
 #cal td.sun, #cal th.sun { color: #e06b5f; }
 #cal td.hol { color: #e8a33d; }
 #cal td.other { color: #444; }
+#cal td.full span { display: inline-block; border: 1px solid #999; border-radius: 1em; min-width: 1.6em; line-height: 1.6em; }
+#astro { color: #999; font-weight: 300; margin-top: 0.45em; }
 #cal td.today span { display: inline-block; background: #e8e8e8; color: #000; border-radius: 1em;
   min-width: 1.7em; line-height: 1.7em; font-weight: 500; }
 #cal .title { text-align: center; color: #ccc; font-weight: 300; margin-bottom: 0.3em; }
@@ -50,6 +52,7 @@ html, body { margin: 0; padding: 0; background: #000; color: #eee; height: 100%;
     <div id="time"></div>
     <div id="date"></div>
     <div id="holiday"></div>
+    <div id="astro"></div>
   </div>
   <div id="cal" class="panel"></div>
   <div id="weather" class="panel"><div class="desc">Ładowanie pogody…</div></div>
@@ -132,28 +135,120 @@ function nextHoliday(now) {
   return null;
 }
 
+/* ===== Księżyc: pełnia wg J. Meeus, „Astronomical Algorithms”, rozdz. 49
+   (ten sam algorytm co w Kalendasiu; dokładność rzędu minuty) ===== */
+function rad(x) { return x * Math.PI / 180; }
+function fullMoonJDE(k) {
+  var T = k / 1236.85, T2 = T * T, T3 = T2 * T, T4 = T3 * T, s = Math.sin;
+  var jde = 2451550.09766 + 29.530588861 * k + 0.00015437 * T2 - 0.00000015 * T3 + 0.00000000073 * T4;
+  var E = 1 - 0.002516 * T - 0.0000074 * T2;
+  var M = rad(2.5534 + 29.1053567 * k - 0.0000014 * T2 - 0.00000011 * T3);
+  var Mp = rad(201.5643 + 385.81693528 * k + 0.0107582 * T2 + 0.00001238 * T3 - 0.000000058 * T4);
+  var F = rad(160.7108 + 390.67050284 * k - 0.0016118 * T2 - 0.00000227 * T3 + 0.000000011 * T4);
+  var O = rad(124.7746 - 1.56375588 * k + 0.0020672 * T2 + 0.00000215 * T3);
+  jde += -0.40614 * s(Mp) + 0.17302 * E * s(M) + 0.01614 * s(2 * Mp) + 0.01043 * s(2 * F)
+    + 0.00734 * E * s(Mp - M) - 0.00515 * E * s(Mp + M) + 0.00209 * E * E * s(2 * M)
+    - 0.00111 * s(Mp - 2 * F) - 0.00057 * s(Mp + 2 * F) + 0.00056 * E * s(2 * Mp + M)
+    - 0.00042 * s(3 * Mp) + 0.00042 * E * s(M + 2 * F) + 0.00038 * E * s(M - 2 * F)
+    - 0.00024 * E * s(2 * Mp - M) - 0.00017 * s(O) - 0.00007 * s(Mp + 2 * M)
+    + 0.00004 * s(2 * Mp - 2 * F) + 0.00004 * s(3 * M) + 0.00003 * s(Mp + M - 2 * F)
+    + 0.00003 * s(2 * Mp + 2 * F) - 0.00003 * s(Mp + M + 2 * F) + 0.00003 * s(Mp - M + 2 * F)
+    - 0.00002 * s(Mp - M - 2 * F) - 0.00002 * s(3 * Mp + M) + 0.00002 * s(4 * Mp);
+  var A = [
+    [299.77 + 0.107408 * k - 0.009173 * T2, 0.000325], [251.88 + 0.016321 * k, 0.000165],
+    [251.83 + 26.651886 * k, 0.000164], [349.42 + 36.412478 * k, 0.000126], [84.66 + 18.206239 * k, 0.00011],
+    [141.74 + 53.303771 * k, 0.000062], [207.14 + 2.453732 * k, 0.00006], [154.84 + 7.30686 * k, 0.000056],
+    [34.52 + 27.261239 * k, 0.000047], [207.19 + 0.121824 * k, 0.000042], [291.34 + 1.844379 * k, 0.00004],
+    [161.72 + 24.198154 * k, 0.000037], [239.56 + 25.513099 * k, 0.000035], [331.55 + 3.592518 * k, 0.000023]
+  ];
+  for (var i = 0; i < A.length; i++) jde += A[i][1] * s(rad(A[i][0]));
+  return jde;
+}
+var DELTA_T_SEC = 70; // TT − UT ok. 2025–2030
+// pełnie (jako Date, czas lokalny urządzenia) w przedziale [from, to)
+function fullMoonsBetween(from, to) {
+  var out = [], k = Math.floor((from.getFullYear() + from.getMonth() / 12 - 2000) * 12.3685) - 1.5;
+  for (var n = 0; n < 200; n++, k += 1) {
+    var t = new Date((fullMoonJDE(k) - 2440587.5) * 86400000 - DELTA_T_SEC * 1000);
+    if (t >= to) break;
+    if (t >= from) out.push(t);
+  }
+  return out;
+}
+var SYNODIC = 29.530588861;
+var MOON_ICON = ["🌑", "🌒", "🌓", "🌔", "🌕", "🌖", "🌗", "🌘"];
+var MOON_NAME = ["nów", "Księżyc przybywa", "pierwsza kwadra", "Księżyc przybywa", "pełnia", "Księżyc ubywa", "ostatnia kwadra", "Księżyc ubywa"];
+function moonInfo(now) {
+  var prev = fullMoonsBetween(new Date(now.getTime() - 32 * 86400000), now);
+  var next = fullMoonsBetween(now, new Date(now.getTime() + 32 * 86400000))[0];
+  var last = prev[prev.length - 1];
+  // wiek od nowiu w dniach (nów ≈ pół cyklu po pełni) – wystarcza do nazwy fazy
+  var age = ((now - last) / 86400000 + SYNODIC / 2) % SYNODIC;
+  var idx = Math.floor(age / SYNODIC * 8 + 0.5) % 8;
+  var name = MOON_NAME[idx];
+  if (idx === 4) name = age < SYNODIC / 2 ? "Księżyc przybywa" : "Księżyc ubywa"; // „pełnia” tylko w dniu pełni
+  return { icon: MOON_ICON[idx], name: name, next: next, last: last };
+}
+function dayDiff(a, b) { // ile dni kalendarzowych od a do b
+  var x = new Date(a.getFullYear(), a.getMonth(), a.getDate()), y = new Date(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((y - x) / 86400000);
+}
+function hm(d) { return d.getHours() + ":" + pad(d.getMinutes()); }
+function renderAstro(now) {
+  var m = moonInfo(now), parts = [], dd = dayDiff(now, m.next), lastDd = dayDiff(now, m.last);
+  var when;
+  if (lastDd === 0) when = "Dziś pełnia (" + hm(m.last) + ")";
+  else if (dd === 0) when = "Dziś pełnia (" + hm(m.next) + ")";
+  else if (dd === 1) when = "pełnia jutro, " + hm(m.next);
+  else when = "pełnia za " + dd + " dni (" + m.next.getDate() + "." + pad(m.next.getMonth() + 1) + ", " + hm(m.next) + ")";
+  var moonTxt = (lastDd === 0 || dd === 0) ? MOON_ICON[4] + " " + when : m.icon + " " + m.name + " · " + when;
+  parts.push(moonTxt);
+  var sun = sunToday(now);
+  if (sun) parts.push("☀ wschód " + sun.rise + " · zachód " + sun.set + " · dzień " + sun.len);
+  $("astro").innerHTML = parts.join(landscape ? "&nbsp;&nbsp;&nbsp;&nbsp;" : "<br>");
+}
+// wschód/zachód z danych Open-Meteo (pole daily.sunrise/sunset, czas lokalny "YYYY-MM-DDTHH:MM")
+function sunToday(now) {
+  if (!wx || !wx.daily || !wx.daily.sunrise) return null;
+  var want = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+  for (var i = 0; i < wx.daily.time.length; i++) {
+    if (wx.daily.time[i] !== want) continue;
+    var r = wx.daily.sunrise[i].split("T")[1], st = wx.daily.sunset[i].split("T")[1];
+    if (!r || !st) return null;
+    var mins = (+st.split(":")[0] * 60 + +st.split(":")[1]) - (+r.split(":")[0] * 60 + +r.split(":")[1]);
+    return { rise: r.replace(/^0/, ""), set: st.replace(/^0/, ""), len: Math.floor(mins / 60) + " h " + (mins % 60) + " min" };
+  }
+  return null;
+}
+function fullMoonKeys(y, m) { // dni miesiąca z pełnią: {d: true}
+  var res = {}, list = fullMoonsBetween(new Date(y, m, 1), new Date(y, m + 1, 1));
+  for (var i = 0; i < list.length; i++) res[list[i].getDate()] = true;
+  return res;
+}
+
 /* ===== Układ (liczony w JS, działa w pionie i poziomie) ===== */
 var W, H, landscape, fs = {};
 function layout() {
   W = window.innerWidth; H = window.innerHeight; landscape = W > H;
   var c = $("clock").style, k = $("cal").style, w = $("weather").style;
   if (landscape) {
-    set(c, 0.04 * W, 0.05 * H, 0.92 * W, 0.36 * H);
-    set(k, 0.05 * W, 0.43 * H, 0.42 * W, 0.54 * H);
-    set(w, 0.55 * W, 0.42 * H, 0.42 * W, 0.55 * H);
-    fs.time = Math.min(0.19 * H, 0.16 * W); fs.small = 0.026 * H;
+    set(c, 0.04 * W, 0.03 * H, 0.92 * W, 0.40 * H);
+    set(k, 0.05 * W, 0.45 * H, 0.42 * W, 0.53 * H);
+    set(w, 0.55 * W, 0.44 * H, 0.42 * W, 0.54 * H);
+    fs.time = Math.min(0.18 * H, 0.16 * W); fs.small = 0.026 * H;
   } else {
-    set(c, 0.04 * W, 0.03 * H, 0.92 * W, 0.25 * H);
-    set(w, 0.08 * W, 0.28 * H, 0.84 * W, 0.38 * H);
+    set(c, 0.04 * W, 0.02 * H, 0.92 * W, 0.28 * H);
+    set(w, 0.08 * W, 0.30 * H, 0.84 * W, 0.36 * H);
     set(k, 0.08 * W, 0.66 * H, 0.84 * W, 0.33 * H);
-    fs.time = Math.min(0.22 * W, 0.13 * H); fs.small = 0.031 * W;
+    fs.time = Math.min(0.22 * W, 0.12 * H); fs.small = 0.031 * W;
   }
   $("time").style.fontSize = fs.time + "px";
   $("date").style.fontSize = (fs.small * 1.5) + "px";
   $("holiday").style.fontSize = (fs.small * 1.0) + "px";
+  $("astro").style.fontSize = (fs.small * 0.95) + "px";
   $("cal").style.fontSize = fs.small + "px";
   $("weather").style.fontSize = fs.small + "px";
-  lastDay = -1; tick(); renderWeather();
+  lastDay = -1; tick(); renderWeather(); renderAstro(new Date());
 }
 function set(s, x, y, w, h) {
   s.left = Math.round(x) + "px"; s.top = Math.round(y) + "px";
@@ -176,6 +271,7 @@ function tick() {
     $("holiday").innerHTML = txt;
     renderCal(now);
   }
+  if (now.getMinutes() !== lastMinute) renderAstro(now);
   if (now.getMinutes() !== lastMinute) {
     lastMinute = now.getMinutes();
     nightMode(now);
@@ -194,7 +290,7 @@ function nightMode(now) {
 function renderCal(now) {
   var y = now.getFullYear(), m = now.getMonth(), today = now.getDate();
   var first = new Date(y, m, 1), start = (first.getDay() + 6) % 7; // poniedziałek = 0
-  var hol = holidays(y);
+  var hol = holidays(y), fm = fullMoonKeys(y, m);
   var s = '<div class="title" style="font-size:1.3em">' + MIES_M[m] + " " + y + "</div><table><tr>";
   for (var i = 0; i < 7; i++) s += "<th" + (i === 6 ? ' class="sun"' : "") + ">" + DNI_KR[i] + "</th>";
   s += "</tr>";
@@ -208,6 +304,7 @@ function renderCal(now) {
       else {
         if (col === 6) cls.push("sun");
         if (hol[key(y, m, d.getDate())]) cls.push("hol");
+        if (fm[d.getDate()] && d.getDate() !== today) cls.push("full");
         if (d.getDate() === today) cls.push("today");
       }
       s += '<td class="' + cls.join(" ") + '"><span>' + d.getDate() + "</span></td>";
@@ -236,7 +333,7 @@ var wx = null, wxTime = null, wxErr = "";
 function weatherUrl(proto) {
   return proto + "://api.open-meteo.com/v1/forecast?latitude=" + CONFIG.lat + "&longitude=" + CONFIG.lon +
     "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m" +
-    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
     "&timezone=Europe%2FWarsaw&forecast_days=4";
 }
 function getJSON(url, ok, fail) {
@@ -258,7 +355,7 @@ function loadWeather() {
 }
 function gotWeather(j) {
   if (!j || !j.current || !j.daily) { wxErr = "nieprawidłowe dane pogody"; renderWeather(); return; }
-  wx = j; wxTime = new Date(); wxErr = ""; renderWeather();
+  wx = j; wxTime = new Date(); wxErr = ""; renderWeather(); renderAstro(new Date());
 }
 function r(n) { return Math.round(n); }
 function renderWeather() {
