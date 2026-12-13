@@ -36,11 +36,14 @@ html, body { margin: 0; padding: 0; background: #000; color: #eee; height: 100%;
 #weather .temp { display: inline-block; vertical-align: middle; font-weight: 100; margin-left: 0.15em; }
 #weather .desc { color: #ccc; font-weight: 300; }
 #weather .small { color: #888; font-weight: 300; margin-top: 0.2em; }
-#weather table { border-collapse: collapse; width: 100%; table-layout: fixed; margin-top: 0.6em; }
+#weather table { border-collapse: collapse; width: 100%; table-layout: fixed; margin-top: 0.3em; }
 #weather td { text-align: center; padding: 0.15em 0; font-weight: 300; color: #ccc; }
 #weather td.d { color: #888; }
 #weather td.mx { color: #eee; }
 #weather td.mn { color: #777; }
+#weather table.hours { margin-top: 0.5em; }
+#weather table.hours td { padding: 0.1em 0; }
+#weather .lbl { color: #777; font-weight: 300; margin-top: 0.5em; }
 #status { position: absolute; right: 8px; bottom: 6px; color: #444; font-size: 11px; }
 #dim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #000; opacity: 0;
   pointer-events: none; }
@@ -66,7 +69,7 @@ var CONFIG = {
   lon: 19.4022,
   miasto: "Chrzanów",
   nocOd: 22, nocDo: 6,   // w tych godzinach ekran jest przyciemniony
-  nocJasnosc: 0.35,      // 1 = pełna jasność, 0 = czarno
+  nocJasnosc: 0.20,      // 1 = pełna jasność, 0 = czarno (nocą widać tylko zegar)
   pogodaCoMinut: 20
 };
 /* Kod pisany w ES5 i XMLHttpRequest – bez fetch, let, =>, Intl – żeby działał na starych iPadach. */
@@ -228,26 +231,44 @@ function fullMoonKeys(y, m) { // dni miesiąca z pełnią: {d: true}
 
 /* ===== Układ (liczony w JS, działa w pionie i poziomie) ===== */
 var W, H, landscape, fs = {};
+var night = false;
+function isNight(now) {
+  var h = now.getHours();
+  return CONFIG.nocOd > CONFIG.nocDo ? (h >= CONFIG.nocOd || h < CONFIG.nocDo) : (h >= CONFIG.nocOd && h < CONFIG.nocDo);
+}
 function layout() {
   W = window.innerWidth; H = window.innerHeight; landscape = W > H;
+  night = isNight(new Date());
   var c = $("clock").style, k = $("cal").style, w = $("weather").style;
+  var dayOnly = ["cal", "weather", "status", "date", "holiday", "astro"];
+  for (var j = 0; j < dayOnly.length; j++) $(dayOnly[j]).style.display = night ? "none" : "";
+  $("dim").style.opacity = night ? (1 - CONFIG.nocJasnosc) : 0;
+  if (night) { // nocą: sam duży zegar na środku ekranu
+    fs.time = Math.min(0.40 * H, 0.30 * W);
+    set(c, 0, (H - fs.time) / 2, W, fs.time * 1.2);
+    $("time").style.fontSize = fs.time + "px";
+    $("time").style.fontWeight = 200;
+    lastDay = -1; tick();
+    return;
+  }
+  $("time").style.fontWeight = "";
   if (landscape) {
-    set(c, 0.04 * W, 0.03 * H, 0.92 * W, 0.40 * H);
-    set(k, 0.05 * W, 0.45 * H, 0.42 * W, 0.53 * H);
-    set(w, 0.55 * W, 0.44 * H, 0.42 * W, 0.54 * H);
+    set(c, 0.04 * W, 0.02 * H, 0.92 * W, 0.37 * H);
+    set(k, 0.05 * W, 0.42 * H, 0.42 * W, 0.56 * H);
+    set(w, 0.55 * W, 0.39 * H, 0.42 * W, 0.60 * H);
     fs.time = Math.min(0.18 * H, 0.16 * W); fs.small = 0.026 * H;
   } else {
     set(c, 0.04 * W, 0.02 * H, 0.92 * W, 0.28 * H);
-    set(w, 0.08 * W, 0.30 * H, 0.84 * W, 0.36 * H);
-    set(k, 0.08 * W, 0.66 * H, 0.84 * W, 0.33 * H);
+    set(w, 0.08 * W, 0.29 * H, 0.84 * W, 0.45 * H);
+    set(k, 0.12 * W, 0.745 * H, 0.76 * W, 0.255 * H);
     fs.time = Math.min(0.22 * W, 0.12 * H); fs.small = 0.031 * W;
   }
   $("time").style.fontSize = fs.time + "px";
   $("date").style.fontSize = (fs.small * 1.5) + "px";
   $("holiday").style.fontSize = (fs.small * 1.0) + "px";
   $("astro").style.fontSize = (fs.small * 0.95) + "px";
-  $("cal").style.fontSize = fs.small + "px";
-  $("weather").style.fontSize = fs.small + "px";
+  $("cal").style.fontSize = (landscape ? fs.small : fs.small * 0.8) + "px";
+  $("weather").style.fontSize = (landscape ? fs.small : fs.small * 0.9) + "px";
   lastDay = -1; tick(); renderWeather(); renderAstro(new Date());
 }
 function set(s, x, y, w, h) {
@@ -259,8 +280,8 @@ function set(s, x, y, w, h) {
 var lastDay = -1, lastMinute = -1;
 function tick() {
   var now = new Date();
-  $("time").innerHTML = now.getHours() + ":" + pad(now.getMinutes()) +
-    '<span class="sec" style="font-size:0.35em">&nbsp;' + pad(now.getSeconds()) + "</span>";
+  $("time").innerHTML = now.getHours() + ":" + pad(now.getMinutes()) + (night ? "" :
+    '<span class="sec" style="font-size:0.35em">&nbsp;' + pad(now.getSeconds()) + "</span>");
   if (now.getDate() !== lastDay) {
     lastDay = now.getDate();
     $("date").innerHTML = DNI[now.getDay()] + ", " + now.getDate() + " " + MIES_D[now.getMonth()] +
@@ -283,9 +304,7 @@ function tick() {
   }
 }
 function nightMode(now) {
-  var h = now.getHours(), night = CONFIG.nocOd > CONFIG.nocDo ?
-    (h >= CONFIG.nocOd || h < CONFIG.nocDo) : (h >= CONFIG.nocOd && h < CONFIG.nocDo);
-  $("dim").style.opacity = night ? (1 - CONFIG.nocJasnosc) : 0;
+  if (isNight(now) !== night) layout(); // przejście dzień ↔ noc przebudowuje ekran
 }
 function renderCal(now) {
   var y = now.getFullYear(), m = now.getMonth(), today = now.getDate();
@@ -334,6 +353,7 @@ function weatherUrl(proto) {
   return proto + "://api.open-meteo.com/v1/forecast?latitude=" + CONFIG.lat + "&longitude=" + CONFIG.lon +
     "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m" +
     "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
+    "&hourly=temperature_2m,weather_code,precipitation_probability,is_day" +
     "&timezone=Europe%2FWarsaw&forecast_days=4";
 }
 function getJSON(url, ok, fail) {
@@ -363,22 +383,22 @@ function renderWeather() {
   if (!el) return;
   if (!wx) { el.innerHTML = '<div class="desc">' + (wxErr || "Ładowanie pogody…") + "</div>"; status(); return; }
   var c = wx.current, d = wx.daily, w = wmo(c.weather_code);
-  var big = landscape ? 0.13 * H : 0.12 * W;
+  var big = landscape ? 0.10 * H : 0.10 * W;
   var s = '<div class="now"><span class="icon" style="font-size:' + (big * 0.7) + 'px">' + w[0] + "</span>" +
     '<span class="temp" style="font-size:' + big + 'px">' + r(c.temperature_2m) + "°</span></div>" +
     '<div class="desc" style="font-size:1.3em">' + CONFIG.miasto + " · " + w[1] + "</div>" +
     '<div class="small">odczuwalna ' + r(c.apparent_temperature) + "° · wilg. " +
     r(c.relative_humidity_2m) + "% · wiatr " + r(c.wind_speed_10m) + " km/h</div><table><tr>";
+  s = s.replace(/<table><tr>$/, "") + hoursHtml() + '<div class="lbl">Najbliższe dni</div><table><tr>';
   var labels = ["Dziś", "Jutro"], i;
   for (i = 0; i < d.time.length && i < 4; i++) {
     var p = d.time[i].split("-"), dt = new Date(+p[0], +p[1] - 1, +p[2]);
     s += '<td class="d">' + (labels[i] || DNI[dt.getDay()].substr(0, 3) + ".") + "</td>";
   }
   s += "</tr><tr>";
-  for (i = 0; i < d.time.length && i < 4; i++) s += '<td style="font-size:1.6em">' + wmo(d.weather_code[i])[0] + "</td>";
-  s += "</tr><tr>";
   for (i = 0; i < d.time.length && i < 4; i++)
-    s += '<td class="mx">' + r(d.temperature_2m_max[i]) + '° <span style="color:#777">' + r(d.temperature_2m_min[i]) + "°</span></td>";
+    s += '<td class="mx"><span style="font-size:1.2em">' + wmo(d.weather_code[i])[0] + "</span> " +
+      r(d.temperature_2m_max[i]) + '° <span style="color:#777">' + r(d.temperature_2m_min[i]) + "°</span></td>";
   s += "</tr><tr>";
   for (i = 0; i < d.time.length && i < 4; i++) {
     var pp = d.precipitation_probability_max ? d.precipitation_probability_max[i] : null;
@@ -386,6 +406,30 @@ function renderWeather() {
   }
   el.innerHTML = s + "</tr></table>";
   status();
+}
+// prognoza co 2 godziny: 6 pól (12 h) od najbliższej pełnej godziny
+function hoursHtml() {
+  var h = wx.hourly;
+  if (!h || !h.time) return "";
+  var now = new Date(), nowKey = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) +
+    "T" + pad(now.getHours()) + ":00";
+  var start = -1, i;
+  for (i = 0; i < h.time.length; i++) if (h.time[i] > nowKey) { start = i; break; }
+  if (start < 0) return "";
+  var idx = [];
+  for (i = start; i < h.time.length && idx.length < 6; i += 2) idx.push(i);
+  var r1 = "", r2 = "", r3 = "";
+  for (i = 0; i < idx.length; i++) {
+    var k = idx[i], hour = +h.time[k].split("T")[1].split(":")[0], code = h.weather_code[k];
+    var icon = wmo(code)[0];
+    if (h.is_day && h.is_day[k] === 0 && (code === 0 || code === 1)) icon = "\uD83C\uDF19"; // pogodna noc: księżyc
+    var pp = h.precipitation_probability ? h.precipitation_probability[k] : null;
+    r1 += '<td class="d">' + hour + ":00</td>";
+    r2 += '<td class="mx"><span style="font-size:1.2em">' + icon + "</span> " + r(h.temperature_2m[k]) + "°</td>";
+    r3 += '<td class="mn" style="font-size:0.85em">' + (pp === null || pp === undefined ? "" : pp + "%") + "</td>";
+  }
+  return '<div class="lbl">Co 2 godziny (opady %)</div><table class="hours"><tr>' + r1 + "</tr><tr>" + r2 +
+    "</tr><tr>" + r3 + "</tr></table>";
 }
 function status() {
   var t = wxTime ? "pogoda: " + wxTime.getHours() + ":" + pad(wxTime.getMinutes()) : "";
