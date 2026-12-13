@@ -72,6 +72,7 @@ var CONFIG = {
   nocJasnosc: 0.20,      // 1 = pełna jasność, 0 = czarno (nocą widać tylko zegar)
   pogodaCoMinut: 20
 };
+var APP_VERSION = "2026-12-13b"; // zmieniać przy każdej zmianie strony – iPad sam się wtedy odświeży
 /* Kod pisany w ES5 i XMLHttpRequest – bez fetch, let, =>, Intl – żeby działał na starych iPadach. */
 
 (function () {
@@ -436,6 +437,19 @@ function status() {
   $("status").innerHTML = t + (wxErr ? (t ? " · " : "") + wxErr : "") + " · dane: Open-Meteo";
 }
 
+/* ===== Samoczynna aktualizacja: co 30 min sprawdza, czy na serwerze jest nowsza wersja strony ===== */
+function checkUpdate() {
+  var x = new XMLHttpRequest();
+  try { x.open("GET", location.pathname + "?sprawdz=" + new Date().getTime(), true); } catch (e) { return; }
+  x.onreadystatechange = function () {
+    if (x.readyState !== 4 || x.status !== 200) return;
+    var m = /var APP_VERSION = "([^"]+)"/.exec(x.responseText);
+    // przeładowanie z nowym adresem omija pamięć podręczną iPada
+    if (m && m[1] !== APP_VERSION) location.replace(location.pathname + "?v=" + encodeURIComponent(m[1]));
+  };
+  try { x.send(); } catch (e2) {}
+}
+
 var startedAt = new Date();
 window.onresize = layout;
 window.onorientationchange = function () { setTimeout(layout, 300); };
@@ -443,6 +457,8 @@ layout();
 setInterval(tick, 1000);
 loadWeather();
 setInterval(loadWeather, CONFIG.pogodaCoMinut * 60000);
+setTimeout(checkUpdate, 60000);
+setInterval(checkUpdate, 30 * 60000);
 </script>
 </body>
 </html>
